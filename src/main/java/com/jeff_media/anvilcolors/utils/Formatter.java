@@ -4,12 +4,15 @@ import com.jeff_media.anvilcolors.data.Color;
 import com.jeff_media.anvilcolors.data.ItalicsMode;
 import com.jeff_media.anvilcolors.data.RenameResult;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.minimessage.tag.standard.StandardTags;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.permissions.Permissible;
 import org.bukkit.plugin.Plugin;
+
+import java.util.regex.Pattern;
 
 public class Formatter {
     private final Plugin plugin;
@@ -18,12 +21,6 @@ public class Formatter {
     private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.builder()
             .character('&')
             .hexColors()
-            .build();
-    // we have to use the section serializer to ensure that the item in the anvil
-    // inventory is displayed correctly
-    private static final LegacyComponentSerializer SECTION_SERIALIZER = LegacyComponentSerializer.builder()
-            .hexColors()
-            .useUnusualXRepeatedCharacterHexFormat()
             .build();
 
     private static final MiniMessage COLOR_ONLY_MINI_MESSAGE = MiniMessage.builder()
@@ -36,6 +33,10 @@ public class Formatter {
                     .resolver(StandardTags.rainbow())
                     .build())
             .build();
+
+    // Matches opening/closing/self-closing tags, including ones with arguments that
+    // contain characters like '.', '/' or ' ' (e.g. <sprite:blocks:block/stone>)
+    private static final Pattern TAG_PATTERN = Pattern.compile("<[/!?]?[a-zA-Z#][^<>]*>");
 
     public Formatter(Plugin plugin) {
         this.plugin = plugin;
@@ -74,35 +75,29 @@ public class Formatter {
     }
 
     /**
-     * Converts a string with MiniMessage tags to legacy format with section signs
-     * (§)
+     * Converts a string containing MiniMessage tags into a Component. Unlike a
+     * legacy string, a Component keeps object components such as {@code <head>}
+     * and {@code <sprite>} intact.
      *
-     * @param input Text with MiniMessage tags
-     * @return Text with legacy color codes
+     * @param input           Text with MiniMessage tags (&amp; codes should already
+     *                        have been converted by {@link #colorize})
+     * @param allowFormatting Whether all tags are allowed, or only color tags
+     * @param italicsMode     The configured italics mode
+     * @return The parsed component
      */
-    public static String miniMessageToLegacy(String input) {
+    public static Component toComponent(String input, boolean allowFormatting, ItalicsMode italicsMode) {
+        MiniMessage mm = allowFormatting ? MINI_MESSAGE : COLOR_ONLY_MINI_MESSAGE;
+        Component component;
         try {
-            // Parse MiniMessage tags into a Component
-            Component component = MINI_MESSAGE.deserialize(input);
-            // Convert the Component back to legacy text
-            return SECTION_SERIALIZER.serialize(component);
+            component = mm.deserialize(input);
         } catch (Exception e) {
-            // If there's an error parsing the MiniMessage tags, return the input unchanged
-            return input;
+            // If there's an error parsing the MiniMessage tags, use the input as plain text
+            component = Component.text(input);
         }
-    }
-
-    public static String miniMessageToLegacyColorOnly(String input) {
-
-        try {
-            // Parse MiniMessage tags into a Component
-            Component component = COLOR_ONLY_MINI_MESSAGE.deserialize(input);
-            // Convert the Component back to legacy text
-            return SECTION_SERIALIZER.serialize(component);
-        } catch (Exception e) {
-            // If there's an error parsing the MiniMessage tags, return the input unchanged
-            return input;
+        if (italicsMode == ItalicsMode.REMOVE) {
+            component = component.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
         }
+        return component;
     }
 
     /**
@@ -112,7 +107,6 @@ public class Formatter {
      * @return true if the text contains valid MiniMessage tags
      */
     public static boolean containsMiniMessageTags(String input) {
-        // Simple check for angle brackets
-        return input.matches(".*<[a-zA-Z0-9#_:-]+>.*");
+        return TAG_PATTERN.matcher(input).find();
     }
 }

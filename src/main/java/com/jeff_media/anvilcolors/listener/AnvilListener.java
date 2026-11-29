@@ -1,9 +1,10 @@
 package com.jeff_media.anvilcolors.listener;
 
 import com.jeff_media.anvilcolors.AnvilColors;
+import com.jeff_media.anvilcolors.data.ItalicsMode;
 import com.jeff_media.anvilcolors.data.RenameResult;
 import com.jeff_media.anvilcolors.utils.Formatter;
-import com.jeff_media.anvilcolors.utils.VersionUtils;
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -55,55 +56,47 @@ public class AnvilListener implements Listener {
         if (!meta.hasDisplayName())
             return;
 
-        event.getView();
         AnvilView anvilView = event.getView();
         String renameText = anvilView.getRenameText();
         if (renameText == null || renameText.isEmpty())
             return;
+
         boolean hasMiniMessageTags = Formatter.containsMiniMessageTags(renameText);
-        String displayName;
-        int replacedColors;
+        ItalicsMode italicsMode = plugin.getItalicsMode();
 
-        RenameResult result = formatter.colorize(player, renameText, plugin.getItalicsMode());
-        String processedText = result.getColoredName();
-        replacedColors = result.getReplacedColorsCount();
+        // converts & codes into MiniMessage tags
+        RenameResult result = formatter.colorize(player, renameText, italicsMode);
+        String source = result.getColoredName();
+        int replacedColors = result.getReplacedColorsCount();
 
-        if (allowFormatting) {
-            displayName = Formatter.miniMessageToLegacy(processedText);
-        } else {
-            displayName = Formatter.miniMessageToLegacyColorOnly(processedText);
-        }
-
+        // no & codes were used, but the name contains MiniMessage tags
         if (replacedColors == 0 && hasMiniMessageTags) {
-            if (allowFormatting) {
-                displayName = Formatter.miniMessageToLegacy(renameText);
-            } else {
-                displayName = Formatter.miniMessageToLegacyColorOnly(renameText);
-            }
+            source = renameText;
             replacedColors = 1;
         }
 
         if (replacedColors == 0) {
             return;
         }
-        if (VersionUtils.hasAnvilRepairCostSupport()) {
-            int cost = plugin.getConfig().getInt("level-cost");
-            int costMultiplier = plugin.getConfig().getBoolean("cost-per-color") ? replacedColors : 1;
-            int totalCost = cost * costMultiplier;
 
-            plugin.debug("Cost: " + cost);
-            plugin.debug("Cost multiplier: " + costMultiplier);
-            plugin.debug("Total cost: " + totalCost);
-            plugin.debug("Repair cost: " + anvilView.getRepairCost());
-            plugin.debug("Colors: " + replacedColors);
+        Component displayName = Formatter.toComponent(source, allowFormatting, italicsMode);
 
-            if (totalCost > 0) {
-                int newRepairCost = totalCost + anvilView.getRepairCost();
-                anvilView.setRepairCost(newRepairCost);
-            }
+        int cost = plugin.getConfig().getInt("level-cost");
+        int costMultiplier = plugin.getConfig().getBoolean("cost-per-color") ? replacedColors : 1;
+        int totalCost = cost * costMultiplier;
+
+        plugin.debug("Cost: " + cost);
+        plugin.debug("Cost multiplier: " + costMultiplier);
+        plugin.debug("Total cost: " + totalCost);
+        plugin.debug("Repair cost: " + anvilView.getRepairCost());
+        plugin.debug("Colors: " + replacedColors);
+
+        if (totalCost > 0) {
+            int newRepairCost = totalCost + anvilView.getRepairCost();
+            anvilView.setRepairCost(newRepairCost);
         }
 
-        meta.setDisplayName(displayName);
+        meta.displayName(displayName);
         item.setItemMeta(meta);
         event.setResult(item);
     }
